@@ -112,9 +112,7 @@ const SongModal = ({ song, onClose }) => {
         {song.Turntables && (
           <p><strong>Turntables by:</strong> <span className="modal-item-value">{song.Turntables}</span></p>
         )}
-
         <p><strong>ユニット:</strong> <span className="modal-item-value">{song.singer || 'WEST.'}</span></p>
-        <p><strong>発売日:</strong> <span className="modal-item-value">{song.date}</span></p>
         {song.tiup && (
           <p><strong>タイアップ:</strong> <span className="modal-item-value">{song.tiup}</span></p>
         )}
@@ -127,7 +125,9 @@ const SongModal = ({ song, onClose }) => {
             />
           </p>
         )}
-
+          <p><strong>発売日:</strong> <span className="modal-item-value">{song.date}</span></p>
+          <p><strong>時間:</strong> <span className="modal-item-value">{song.time}</span></p>
+  
         <p><strong>収録シングル/アルバム:</strong></p>
         <ul>
           {filteredAlbums.map((album, index) => (
@@ -138,7 +138,7 @@ const SongModal = ({ song, onClose }) => {
           )}
         </ul>
         <p><strong>披露情報:</strong> <span className="modal-item-value">{displayAnnounce(song.announce)}</span></p>
-        
+
         {song.link && (
           <p className="modal-listen-section">
             <a
