@@ -4,8 +4,176 @@ import "./App.css";
 
 import SongModal from "./SongModal.jsx";
 
-const searchModes = ["タイトル", "作詞者", "作曲者", "編曲者", "歌詞", "収録", "披露", "ユニット", "タイアップ","セトリ"];
+const searchModes = [
+  "タイトル",
+  "作詞者",
+  "作曲者",
+  "編曲者",
+  "歌詞",
+  "収録",
+  "披露",
+  "ユニット",
+  "タイアップ",
+  "セトリ",
+  "時間",
+];
 
+const MIN_ALLOWED_SEC = 1 * 60 + 30; // 1:30（90秒）
+const MAX_ALLOWED_SEC = 6 * 60 + 30; // 6:30（390秒）
+
+const MINUTES = Array.from({ length: 10 }, (_, i) => i); // 0〜9分
+const SECONDS = Array.from({ length: 12 }, (_, i) => i * 5); // 00, 05, 10 ... 55秒（5秒刻み）
+
+// 分の選択に応じたデフォルト秒数を返す（1分・6分は30秒、未選択・2〜5分は0秒）
+const getDefaultSecForMinute = (minStr) => {
+  if (minStr === "1" || minStr === "6") {
+    return "30";
+  }
+  return "0";
+};
+
+// "4:12"（分:秒）や "1:02:10"（時:分:秒）を合計秒数に変換するヘルパー
+const parseTimeToSeconds = (timeStr) => {
+  if (!timeStr || typeof timeStr !== "string") return null;
+
+  const parts = timeStr.trim().split(":").map(Number);
+  if (parts.length < 2 || parts.some((n) => Number.isNaN(n) || n < 0)) {
+    return null;
+  }
+
+  return parts.reduce((acc, n) => acc * 60 + n, 0);
+};
+
+// 分・秒の文字列から合計秒数を計算（分が未選択なら null）
+const buildSecondsFromMinSec = (minStr, secStr) => {
+  if (minStr === "") return null;
+
+  const m = Number(minStr);
+  const s = secStr !== "" ? Number(secStr) : Number(getDefaultSecForMinute(minStr));
+
+  if (Number.isNaN(m) || Number.isNaN(s) || m < 0 || s < 0) return null;
+  return m * 60 + s;
+};
+
+// 分・秒それぞれの小さなプルダウン群
+function MinSecSelectGroup({
+  label,
+  minVal,
+  secVal,
+  onChangeMin,
+  onChangeSec,
+  minLimitSec,
+  isEndPicker = false,
+}) {
+  const baseMinSec =
+    minLimitSec !== null && minLimitSec !== undefined
+      ? Math.max(MIN_ALLOWED_SEC, isEndPicker ? minLimitSec + 1 : minLimitSec)
+      : MIN_ALLOWED_SEC;
+
+  const isSecAllowed = (m, s) => {
+    const totalSec = m * 60 + s;
+    if (totalSec > MAX_ALLOWED_SEC) return false;
+    if (isEndPicker) {
+      return totalSec >= baseMinSec;
+    }
+    return totalSec >= MIN_ALLOWED_SEC;
+  };
+
+  const availableMinutes = MINUTES.filter((m) =>
+    SECONDS.some((s) => isSecAllowed(m, s))
+  );
+
+  // 分が未選択のときは 00 秒をデフォルト表示できるよう全5秒刻みを用意
+  const availableSeconds =
+    minVal === ""
+      ? SECONDS
+      : SECONDS.filter((s) => isSecAllowed(Number(minVal), s));
+
+  useEffect(() => {
+    if (minVal === "") {
+      if (secVal !== "0") {
+        onChangeSec("0");
+      }
+      return;
+    }
+
+    if (availableSeconds.length === 0) return;
+
+    const currentSecNum = Number(secVal);
+    if (!availableSeconds.includes(currentSecNum)) {
+      const preferredSec = Number(getDefaultSecForMinute(minVal));
+      if (availableSeconds.includes(preferredSec)) {
+        onChangeSec(String(preferredSec));
+      } else {
+        onChangeSec(String(availableSeconds[0]));
+      }
+    }
+  }, [minVal, minLimitSec, secVal, availableSeconds, onChangeSec]);
+
+  return (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "0.25rem",
+        fontSize: "0.85rem",
+      }}
+    >
+      <select
+        aria-label={`${label}（分）`}
+        value={minVal}
+        onChange={(e) => onChangeMin(e.target.value)}
+        style={{ width: "54px" }}
+      >
+        <option value="">--</option>
+        {availableMinutes.map((m) => (
+          <option key={m} value={String(m)}>
+            {m}
+          </option>
+        ))}
+      </select>
+      <span>分</span>
+
+      <select
+        aria-label={`${label}（秒）`}
+        value={secVal}
+        onChange={(e) => onChangeSec(e.target.value)}
+        style={{ width: "58px" }}
+      >
+        {availableSeconds.map((s) => (
+          <option key={s} value={String(s)}>
+            {String(s).padStart(2, "0")}
+          </option>
+        ))}
+      </select>
+      <span>秒</span>
+    </div>
+  );
+}
+
+// 時間検索のリセット用ボタン（形・大きさは標準のまま、色のみ薄橙系統）
+function TimeClearButton({ onClick }) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        backgroundColor: hovered ? "#FFDE6B" : "#FFC81B",
+        color: "#000000",
+        borderColor: hovered ? "#D1A400" : "#D1A400",
+        borderStyle: "solid",
+        borderWidth: "1px",
+        
+      }}
+    >
+      クリア
+    </button>
+  );
+}
 
 export default function App() {
   const [search, setSearch] = useState("");
@@ -16,15 +184,24 @@ export default function App() {
 
   const [selectedPerformanceType, setSelectedPerformanceType] = useState("");
 
+  // 時間検索（分・秒プルダウン用）
+  const [startMin, setStartMin] = useState("");
+  const [startSec, setStartSec] = useState("0");
+  const [endMin, setEndMin] = useState("");
+  const [endSec, setEndSec] = useState("0");
+
   useEffect(() => {
     setSearch(""); // 検索方法変更でリセット
-    setSelectedPerformanceType("");
-  }, [searchMode]); // ★追加：公演の種類もリセット★
+    setSelectedPerformanceType(""); // 公演の種類もリセット
+    setStartMin(""); // 時間検索の範囲もリセット
+    setStartSec("0");
+    setEndMin("");
+    setEndSec("0");
+  }, [searchMode]);
 
   useEffect(() => {
     setSearch("");
   }, [selectedPerformanceType]);
-
 
   const albums = [
     "ええじゃないか","ええじゃないか[初回盤]","ええじゃないか[MY BEST CD盤]","ええじゃないか[通常盤]",
@@ -116,119 +293,159 @@ export default function App() {
       "WEST. 10th Anniversary Live “W”","WEST. 10th Anniversary Live “W”-Film edition-",
     ],
     "舞台":[
-      "なにわ侍　ハローTOKYO!!","台風n Dreamer","なにわ侍 団五郎一座","WEST. 10th Anniversary 大阪松竹座公演(昼)","WEST. 10th Anniversary 大阪松竹座公演(夜)","WEST. 10th Anniversary 大阪松竹座公演(千穐楽)",
+      "なにわ侍 ハローTOKYO!!","台風n Dreamer","なにわ侍 団五郎一座","WEST. 10th Anniversary 大阪松竹座公演(昼)","WEST. 10th Anniversary 大阪松竹座公演(夜)","WEST. 10th Anniversary 大阪松竹座公演(千穐楽)",
     ],
-      // 他の公演名があればここに追加
   };
 
   const performanceTypes = Object.keys(performanceCategories);
 
   const filteredPerformances = selectedPerformanceType
     ? performanceCategories[selectedPerformanceType]
-    : []; // 種類が選択されていない場合は空配列
-  // ★ここまで公演リストの定義を多段階用に変更★
-  
-  const singers = Array.from(new Set(allSongs.map(song => song.singer).filter(Boolean)));
-  
+    : [];
+
+  const singers = Array.from(new Set(allSongs.map((song) => song.singer).filter(Boolean)));
+
+  const startSecLimit = buildSecondsFromMinSec(startMin, startSec);
+
+  // 開始時間変更時、現在の終了時間が新しい開始時間以下になったらリセット
+  const checkAndResetEndIfInvalid = (nextStartMin, nextStartSec) => {
+    const nextStartTotal = buildSecondsFromMinSec(nextStartMin, nextStartSec);
+    const currentEndTotal = buildSecondsFromMinSec(endMin, endSec);
+
+    if (nextStartTotal !== null && currentEndTotal !== null && currentEndTotal <= nextStartTotal) {
+      setEndMin("");
+      setEndSec("0");
+    }
+  };
+
+  const handleStartMinChange = (val) => {
+    const nextSec = getDefaultSecForMinute(val);
+    setStartMin(val);
+    setStartSec(nextSec);
+    checkAndResetEndIfInvalid(val, nextSec);
+  };
+
+  const handleStartSecChange = (val) => {
+    setStartSec(val);
+    checkAndResetEndIfInvalid(startMin, val);
+  };
+
+  const handleEndMinChange = (val) => {
+    setEndMin(val);
+    if (val === "") {
+      setEndSec("0");
+      return;
+    }
+
+    const defaultSec = getDefaultSecForMinute(val);
+    const minEndSec =
+      startSecLimit !== null && startSecLimit !== undefined
+        ? Math.max(MIN_ALLOWED_SEC, startSecLimit + 1)
+        : MIN_ALLOWED_SEC;
+    const mNum = Number(val);
+    const validSecs = SECONDS.filter((s) => {
+      const total = mNum * 60 + s;
+      return total >= minEndSec && total <= MAX_ALLOWED_SEC;
+    });
+
+    if (validSecs.includes(Number(defaultSec))) {
+      setEndSec(defaultSec);
+    } else if (validSecs.length > 0) {
+      setEndSec(String(validSecs[0]));
+    } else {
+      setEndSec("0");
+    }
+  };
+
   const sortOptions = [
     { label: "⇅ 名前順(あ→わ)", value: "name_asc" },
     { label: "⇅ 名前順(わ→あ)", value: "name_desc" },
     { label: "⇅ 古い曲順", value: "date_asc" },
     { label: "⇅ 新しい曲順", value: "date_desc" },
     { label: "⇅ 時間が長い順", value: "time_desc" },
-    { label: "⇅ 時間が短い順", value: "time_asc" },     
+    { label: "⇅ 時間が短い順", value: "time_asc" },
   ];
 
   const parsePerformanceEntry = (entry) => {
-    const match = entry.match(/(.*?)\{(\d+)\}/); // 正規表現で公演名と順序番号を抽出
+    const match = entry.match(/(.*?)\{(\d+)\}/);
     if (match && match[1] && match[2]) {
-      return { name: match[1], order: parseInt(match[2], 10) }; // 数値に変換
+      return { name: match[1], order: parseInt(match[2], 10) };
     }
-    return null; // フォーマットが一致しない場合はnullを返す
+    return null;
   };
 
-  const parseTimeToSeconds = (timeStr) => {
-    if (!timeStr || typeof timeStr !== "string") return null;
-
-    const parts = timeStr.trim().split(":").map(Number);
-    if (parts.length < 2 || parts.some((n) => Number.isNaN(n) || n < 0)) {
-      return null;
-    }
-
-    const totalSeconds = parts.reduce((acc, n) => acc * 60 + n, 0);
-    return totalSeconds > 0 ? totalSeconds : null;
-  };
-
-  const processedSongs = allSongs.flatMap(song => {
+  const processedSongs = allSongs.flatMap((song) => {
     if (!song.performances || song.performances.length === 0) {
-      // 公演情報を持たない楽曲は、performanceDetailがnullのアイテムとして扱う
-      return [{
-        originalSong: song,
-        performanceDetail: null,
-        id: `song-${song.id}` // ユニークなID
-      }];
+      return [
+        {
+          originalSong: song,
+          performanceDetail: null,
+          id: `song-${song.id}`,
+        },
+      ];
     }
 
-    // 各楽曲のperformances配列内の各エントリに対して、新しいオブジェクトを生成
-    return song.performances.map(pEntry => {
-      const parsedPerformance = parsePerformanceEntry(pEntry);
-      if (!parsedPerformance) {
-        console.warn(`Warning: Could not parse performance entry: "${pEntry}" for song: "${song.title}"`);
+    return song.performances
+      .map((pEntry) => {
+        const parsedPerformance = parsePerformanceEntry(pEntry);
+        if (!parsedPerformance) {
+          console.warn(
+            `Warning: Could not parse performance entry: "${pEntry}" for song: "${song.title}"`
+          );
+          return {
+            originalSong: song,
+            performanceDetail: null,
+            id: `song-${song.id}-unparsed-${pEntry.replace(/[^a-zA-Z0-9]/g, "")}`,
+          };
+        }
         return {
           originalSong: song,
-          performanceDetail: null, // 解析失敗の場合もnull
-          id: `song-${song.id}-unparsed-${pEntry.replace(/[^a-zA-Z0-9]/g, '')}`
+          performanceDetail: parsedPerformance,
+          id: `${song.id}-${parsedPerformance.name}-${parsedPerformance.order}`,
         };
-      }
-      return {
-        originalSong: song, // 元の楽曲オブジェクトを保持
-        performanceDetail: parsedPerformance, // 公演詳細（名前と順序）
-        id: `${song.id}-${parsedPerformance.name}-${parsedPerformance.order}` // 各公演ごとのユニークID
-      };
-    }).filter(Boolean); // null (解析失敗) のエントリを除外
+      })
+      .filter(Boolean);
   });
 
   let currentFilteredList = [];
 
   if (searchMode === "セトリ") {
-    // 公演検索モードの場合、processedSongs をベースにフィルタリング
-    currentFilteredList = processedSongs.filter(item => {
-      // 公演情報を持たない項目は除外
+    currentFilteredList = processedSongs.filter((item) => {
       if (!item.performanceDetail) {
         return false;
       }
-      // 1段目の公演の種類が選択されていない場合、何も表示しない
-      if (selectedPerformanceType === "") { // ★追加された条件★
+      if (selectedPerformanceType === "") {
         return false;
       }
-      if (search === "") { 
-        console.log("DEBUG: セトリモードで検索値が空です。このアイテムは除外されます。", item.originalSong.title); // デバッグ用ログ
-        return false; // ★ここが「すべての公演」を表示しないロジックの核心です★
+      if (search === "") {
+        console.log(
+          "DEBUG: セトリモードで検索値が空です。このアイテムは除外されます。",
+          item.originalSong.title
+        );
+        return false;
       }
-      // 選択された公演名でフィルタリング (searchが空なら全ての公演情報を持つ項目を表示)
-      const isTypeMatch = item.performanceDetail.name && performanceCategories[selectedPerformanceType]?.includes(item.performanceDetail.name); // ★変更された条件★
+      const isTypeMatch =
+        item.performanceDetail.name &&
+        performanceCategories[selectedPerformanceType]?.includes(item.performanceDetail.name);
       const isNameMatch = item.performanceDetail.name === search;
 
-      return isTypeMatch && isNameMatch; // 両方の条件が満たされる場合のみ表示
+      return isTypeMatch && isNameMatch;
     });
 
-    // ソートも公演の順序番号で行う
     currentFilteredList.sort((a, b) => {
-      let aOrder = a.performanceDetail ? a.performanceDetail.order : Infinity;
-      let bOrder = b.performanceDetail ? b.performanceDetail.order : Infinity;
+      const aOrder = a.performanceDetail ? a.performanceDetail.order : Infinity;
+      const bOrder = b.performanceDetail ? b.performanceDetail.order : Infinity;
       return aOrder - bOrder;
     });
-                    
   } else {
-    // 公演検索モード以外の場合、allSongs をベースにフィルタリング
-    currentFilteredList = allSongs.filter(song => {
+    currentFilteredList = allSongs.filter((song) => {
       const lower = search.toLowerCase();
       const normalizeText = (text) => {
-        if (!text) return '';
+        if (!text) return "";
         return text
           .toLowerCase()
-          .replace(/[！♪？「」（）、。、～…]/g, '')
-          .replace(/[\s　]+/g, ' ')
+          .replace(/[！♪？「」（）、。、～…]/g, "")
+          .replace(/[\s ]+/g, " ")
           .trim();
       };
 
@@ -260,12 +477,32 @@ export default function App() {
       }
       if (searchMode === "タイアップ") {
         if (search === "あり") {
-          return song.tiup && song.tiup.trim() !== '';
+          return song.tiup && song.tiup.trim() !== "";
         }
         if (search === "なし") {
-          return !song.tiup || song.tiup.trim() === '';
+          return !song.tiup || song.tiup.trim() === "";
         }
         return true;
+      }
+      if (searchMode === "時間") {
+        const rawMinSec = buildSecondsFromMinSec(startMin, startSec);
+        const rawMaxSec = buildSecondsFromMinSec(endMin, endSec);
+
+        if (rawMinSec === null && rawMaxSec === null) return true;
+
+        const songSec = parseTimeToSeconds(song.time);
+        if (songSec === null || songSec <= 0) return false;
+
+        const minSec =
+          rawMinSec !== null
+            ? Math.min(MAX_ALLOWED_SEC, Math.max(MIN_ALLOWED_SEC, rawMinSec))
+            : MIN_ALLOWED_SEC;
+        const maxSec =
+          rawMaxSec !== null
+            ? Math.min(MAX_ALLOWED_SEC, Math.max(MIN_ALLOWED_SEC, rawMaxSec))
+            : MAX_ALLOWED_SEC;
+
+        return songSec >= minSec && songSec <= maxSec;
       }
       return true;
     });
@@ -274,23 +511,23 @@ export default function App() {
       const getCategory = (str) => {
         const char = str.charAt(0);
         if (char.match(/^[\u3040-\u30FF]/)) return 0; // ひらがな・カタカナ
-        if (char.match(/^[a-zA-Z]/)) return 1;         // アルファベット
-        return 2;                                      // 記号など
+        if (char.match(/^[a-zA-Z]/)) return 1; // アルファベット
+        return 2; // 記号など
       };
-    
+
       if (sortOption === "name_asc" || sortOption === "name_desc") {
         const catA = getCategory(a.titleKana);
         const catB = getCategory(b.titleKana);
-    
+
         if (catA !== catB) {
           return sortOption === "name_asc" ? catA - catB : catB - catA;
         }
-    
+
         return sortOption === "name_asc"
           ? a.titleKana.localeCompare(b.titleKana, "ja", { sensitivity: "base" })
           : b.titleKana.localeCompare(a.titleKana, "ja", { sensitivity: "base" });
       }
-    
+
       if (sortOption === "date_asc") {
         return new Date(a.date) - new Date(b.date);
       }
@@ -301,168 +538,221 @@ export default function App() {
         const timeA = parseTimeToSeconds(a.time);
         const timeB = parseTimeToSeconds(b.time);
 
-        // time が未設定の曲は常に一番後ろへ
-        if (timeA === null && timeB === null) return 0;
-        if (timeA === null) return 1;
-        if (timeB === null) return -1;
+        const validA = timeA !== null && timeA > 0 ? timeA : null;
+        const validB = timeB !== null && timeB > 0 ? timeB : null;
 
-        return sortOption === "time_desc" ? timeB - timeA : timeA - timeB;
+        // time が未設定の曲は常に一番後ろへ
+        if (validA === null && validB === null) return 0;
+        if (validA === null) return 1;
+        if (validB === null) return -1;
+
+        return sortOption === "time_desc" ? validB - validA : validA - validB;
       }
-    
+
       return 0;
     });
   }
 
-  const filteredSongs = currentFilteredList; // 計算されたリストを最終的なfilteredSongsとして設定
-  // ★ここまで filteredSongs の計算ロジックを変更★
-    
-    const openModal = (song) => {
-      setSelectedSong(song);
-      setIsModalOpen(true);
-    };
-  
-    const closeModal = () => {
-      setIsModalOpen(false);
-      setSelectedSong(null);
-    }
-    
-  
+  const filteredSongs = currentFilteredList;
 
-    return (
-      <div className="container">
-        <h1>WEST. 楽曲リスト</h1>
-  
-        <div className="controls">
-          {/* 検索対象選択 */}
-          <select value={searchMode} onChange={(e) => setSearchMode(e.target.value)}>
-            {searchModes.map((mode) => (
-              <option key={mode} value={mode}>
-                {mode}
+  const openModal = (song) => {
+    setSelectedSong(song);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedSong(null);
+  };
+
+  const hasTimeInput = startMin !== "" || endMin !== "";
+
+  return (
+    <div className="container">
+      <h1>WEST. 楽曲リスト</h1>
+
+      <div className="controls">
+        {/* 検索対象選択 */}
+        <select value={searchMode} onChange={(e) => setSearchMode(e.target.value)}>
+          {searchModes.map((mode) => (
+            <option key={mode} value={mode}>
+              {mode}
+            </option>
+          ))}
+        </select>
+
+        {/* 入力欄の切り替え */}
+        {searchMode === "収録" ? (
+          <select value={search} onChange={(e) => setSearch(e.target.value)}>
+            <option value="">すべての収録</option>
+            {albums.map((album) => (
+              <option key={album} value={album}>
+                {album}
               </option>
             ))}
           </select>
-  
-          {/* 入力欄の切り替え */}
-          {searchMode === "収録" ? (
-            <select value={search} onChange={(e) => setSearch(e.target.value)}>
-              <option value="">すべての収録</option>
-              {albums.map((album) => (
-                <option key={album} value={album}>
-                  {album}
+        ) : searchMode === "ユニット" ? (
+          <select value={search} onChange={(e) => setSearch(e.target.value)}>
+            <option value="">すべてのユニット</option>
+            {singers.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        ) : searchMode === "披露" ? (
+          <select value={search} onChange={(e) => setSearch(e.target.value)}>
+            <option value="">すべての曲</option>
+            <option value="披露あり">披露あり</option>
+            <option value="未披露">未披露</option>
+          </select>
+        ) : searchMode === "タイアップ" ? (
+          <select value={search} onChange={(e) => setSearch(e.target.value)}>
+            <option value="">すべて</option>
+            <option value="あり">あり</option>
+            <option value="なし">なし</option>
+          </select>
+        ) : searchMode === "セトリ" ? (
+          <>
+            {/* 1段目のセレクトバー：公演の種類 */}
+            <select
+              value={selectedPerformanceType}
+              onChange={(e) => setSelectedPerformanceType(e.target.value)}
+              className="control-select"
+            >
+              <option value="" disabled>
+                公演の種類を選択
+              </option>
+              {performanceTypes.map((type) => (
+                <option key={type} value={type}>
+                  {type}
                 </option>
               ))}
             </select>
-          ) : searchMode === "ユニット" ? (
-              <select value={search} onChange={(e) => setSearch(e.target.value)}>
-                <option value="">すべてのユニット</option>
-                {singers.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-          ) : searchMode === "披露" ? (
-            <select value={search} onChange={(e) => setSearch(e.target.value)}>
-              <option value="">すべての曲</option>
-              <option value="披露あり">披露あり</option>
-              <option value="未披露">未披露</option>
-            </select>
-          ) : searchMode === "タイアップ" ? ( // ★ここから追加★ タイアップ検索のセレクトバー
-            <select value={search} onChange={(e) => setSearch(e.target.value)}>
-              <option value="">すべて</option> {/* 「すべて」の状態 */}
-              <option value="あり">あり</option>
-              <option value="なし">なし</option>
-            </select>
-          ) : searchMode === "セトリ" ? ( // ★このブロックが追加されました★
-            // 公演検索の場合、セレクトバーを表示
-            <>
-              {/* 1段目のセレクトバー：公演の種類 */}
+            {/* 2段目のセレクトバー：公演名 */}
+            {selectedPerformanceType && (
               <select
-                value={selectedPerformanceType}
-                onChange={(e) => setSelectedPerformanceType(e.target.value)}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 className="control-select"
               >
-                <option value="" disabled selected>公演の種類を選択</option>
-                {performanceTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
+                <option value="" disabled>
+                  公演名を選択
+                </option>
+                {filteredPerformances.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
                   </option>
                 ))}
               </select>
-              {/* 2段目のセレクトバー：ツアーの種類（公演名） */}
-              {selectedPerformanceType && (
-                <select value={search} onChange={(e) => setSearch(e.target.value)} className="control-select">
-                  <option value="" disabled selected>公演名を選択</option>
-                  {filteredPerformances.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </>
-          ) : searchMode === "歌詞" ? ( // ★ここから追加★ 歌詞検索
-            <input
-              type="text"
-              placeholder="歌詞で検索..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          ) : (
-            <input
-              type="text"
-              placeholder={`${searchMode}で検索...`}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          )}
-  
-          {/* ソート選択 */}
-          <select value={sortOption} onChange={(e) => setSortOption(e.target.value)}>
-            {sortOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        
-
-        <div style={{ marginBottom: "0.5rem", fontSize: "0.9rem" }}>
-          {filteredSongs.length} 件の曲が見つかりました
-        </div>
-        <div className="song-list-wrapper">
-          <div 
-            className={searchMode === "セトリ" && search !== "" ? "song-list show-performance-cols" : "song-list"}
+            )}
+          </>
+        ) : searchMode === "時間" ? (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              flexWrap: "wrap",
+            }}
           >
-            <div className="song-header">
-              <span>タイトル</span>
-              <span>作詞者</span>
-              <span>作曲者</span>
-              <span>初収録</span>
-              <span>発売日</span>
-            </div>
-            {filteredSongs.map((item) => ( // ★itemはallSongsのsongオブジェクトか、processedSongsのアイテムオブジェクト★
-              <div 
-                key={searchMode === "セトリ" ? item.id : item.id} // 公演モードならprocessedSongsのID、そうでなければallSongsのID
-                className="song-card" 
-                onClick={() => openModal(searchMode === "セトリ" ? item.originalSong : item)} // 公演モードならoriginalSong、そうでなければitem自体
-              >
-                {/* 参照するプロパティを searchMode に応じて分岐 */}
-                <span className="song-title">{searchMode === "セトリ" ? item.originalSong.title : item.title}</span>
-                <span>{searchMode === "セトリ" ? item.originalSong.lyricist : item.lyricist}</span>
-                <span>{searchMode === "セトリ" ? item.originalSong.composer : item.composer}</span>
-                <span>{searchMode === "セトリ" ? item.originalSong.album[0] : item.album[0]}</span>
-                <span className="song-date">{searchMode === "セトリ" ? item.originalSong.date : item.date}</span>
-              </div>
-            ))}
+            <MinSecSelectGroup
+              label="開始"
+              minVal={startMin}
+              secVal={startSec}
+              onChangeMin={handleStartMinChange}
+              onChangeSec={handleStartSecChange}
+              minLimitSec={null}
+              isEndPicker={false}
+            />
+            <span>〜</span>
+            <MinSecSelectGroup
+              label="終了"
+              minVal={endMin}
+              secVal={endSec}
+              onChangeMin={handleEndMinChange}
+              onChangeSec={setEndSec}
+              minLimitSec={startSecLimit}
+              isEndPicker={true}
+            />
+            {hasTimeInput && (
+              <TimeClearButton
+                onClick={() => {
+                  setStartMin("");
+                  setStartSec("0");
+                  setEndMin("");
+                  setEndSec("0");
+                }}
+              />
+            )}
           </div>
-        </div>
-
-        {isModalOpen && selectedSong && (
-          <SongModal song={selectedSong} onClose={closeModal} />
+        ) : searchMode === "歌詞" ? (
+          <input
+            type="text"
+            placeholder="歌詞で検索..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        ) : (
+          <input
+            type="text"
+            placeholder={`${searchMode}で検索...`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         )}
 
+        {/* ソート選択 */}
+        <select value={sortOption} onChange={(e) => setSortOption(e.target.value)}>
+          {sortOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </div>
-    );
+
+      <div style={{ marginBottom: "0.5rem", fontSize: "0.9rem" }}>
+        {filteredSongs.length} 件の曲が見つかりました
+      </div>
+      <div className="song-list-wrapper">
+        <div
+          className={
+            searchMode === "セトリ" && search !== ""
+              ? "song-list show-performance-cols"
+              : "song-list"
+          }
+        >
+          <div className="song-header">
+            <span>タイトル</span>
+            <span>作詞者</span>
+            <span>作曲者</span>
+            <span>初収録</span>
+            <span>発売日</span>
+          </div>
+          {filteredSongs.map((item) => (
+            <div
+              key={searchMode === "セトリ" ? item.id : item.id}
+              className="song-card"
+              onClick={() => openModal(searchMode === "セトリ" ? item.originalSong : item)}
+            >
+              <span className="song-title">
+                {searchMode === "セトリ" ? item.originalSong.title : item.title}
+              </span>
+              <span>{searchMode === "セトリ" ? item.originalSong.lyricist : item.lyricist}</span>
+              <span>{searchMode === "セトリ" ? item.originalSong.composer : item.composer}</span>
+              <span>{searchMode === "セトリ" ? item.originalSong.album[0] : item.album[0]}</span>
+              <span className="song-date">
+                {searchMode === "セトリ" ? item.originalSong.date : item.date}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {isModalOpen && selectedSong && (
+        <SongModal song={selectedSong} onClose={closeModal} />
+      )}
+    </div>
+  );
 }
