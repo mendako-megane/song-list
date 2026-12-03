@@ -134,7 +134,9 @@ export default function App() {
     { label: "⇅ 名前順(あ→わ)", value: "name_asc" },
     { label: "⇅ 名前順(わ→あ)", value: "name_desc" },
     { label: "⇅ 古い曲順", value: "date_asc" },
-    { label: "⇅ 新しい曲順", value: "date_desc" },     
+    { label: "⇅ 新しい曲順", value: "date_desc" },
+    { label: "⇅ 時間が長い順", value: "time_desc" },
+    { label: "⇅ 時間が短い順", value: "time_asc" },     
   ];
 
   const parsePerformanceEntry = (entry) => {
@@ -145,6 +147,17 @@ export default function App() {
     return null; // フォーマットが一致しない場合はnullを返す
   };
 
+  const parseTimeToSeconds = (timeStr) => {
+    if (!timeStr || typeof timeStr !== "string") return null;
+
+    const parts = timeStr.trim().split(":").map(Number);
+    if (parts.length < 2 || parts.some((n) => Number.isNaN(n) || n < 0)) {
+      return null;
+    }
+
+    const totalSeconds = parts.reduce((acc, n) => acc * 60 + n, 0);
+    return totalSeconds > 0 ? totalSeconds : null;
+  };
 
   const processedSongs = allSongs.flatMap(song => {
     if (!song.performances || song.performances.length === 0) {
@@ -283,6 +296,17 @@ export default function App() {
       }
       if (sortOption === "date_desc") {
         return new Date(b.date) - new Date(a.date);
+      }
+      if (sortOption === "time_desc" || sortOption === "time_asc") {
+        const timeA = parseTimeToSeconds(a.time);
+        const timeB = parseTimeToSeconds(b.time);
+
+        // time が未設定の曲は常に一番後ろへ
+        if (timeA === null && timeB === null) return 0;
+        if (timeA === null) return 1;
+        if (timeB === null) return -1;
+
+        return sortOption === "time_desc" ? timeB - timeA : timeA - timeB;
       }
     
       return 0;
