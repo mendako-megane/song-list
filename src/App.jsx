@@ -4,19 +4,7 @@ import "./App.css";
 
 import SongModal from "./SongModal.jsx";
 
-const searchModes = [
-  "タイトル",
-  "作詞者",
-  "作曲者",
-  "編曲者",
-  "歌詞",
-  "収録",
-  "披露",
-  "ユニット",
-  "タイアップ",
-  "セトリ",
-  "時間",
-];
+const searchModes = [  "タイトル",  "作詞者","作曲者","編曲者","歌詞","収録","披露","ユニット","タイアップ","セトリ","時間",];
 
 const MIN_ALLOWED_SEC = 1 * 60 + 30; // 1:30（90秒）
 const MAX_ALLOWED_SEC = 6 * 60 + 30; // 6:30（390秒）
@@ -112,18 +100,20 @@ function MinSecSelectGroup({
 
   return (
     <div
+      className="min-sec-group"
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: "0.25rem",
-        fontSize: "0.85rem",
+        gap: "0.2rem",
+        fontSize: "0.8rem",
+        flex: "0 0 auto",
       }}
     >
       <select
         aria-label={`${label}（分）`}
         value={minVal}
         onChange={(e) => onChangeMin(e.target.value)}
-        style={{ width: "54px" }}
+        style={{ width: "48px", flex: "0 0 auto" }}
       >
         <option value="">--</option>
         {availableMinutes.map((m) => (
@@ -138,7 +128,7 @@ function MinSecSelectGroup({
         aria-label={`${label}（秒）`}
         value={secVal}
         onChange={(e) => onChangeSec(e.target.value)}
-        style={{ width: "58px" }}
+        style={{ width: "52px", flex: "0 0 auto" }}
       >
         {availableSeconds.map((s) => (
           <option key={s} value={String(s)}>
@@ -162,12 +152,12 @@ function TimeClearButton({ onClick }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        backgroundColor: hovered ? "#FFDE6B" : "#FFC81B",
+        backgroundColor: hovered ? "#ffedd5" : "#FFC81B",
         color: "#000000",
         borderColor: hovered ? "#D1A400" : "#D1A400",
         borderStyle: "solid",
         borderWidth: "1px",
-        
+        flex: "0 0 auto",
       }}
     >
       クリア
@@ -362,8 +352,8 @@ export default function App() {
     { label: "⇅ 名前順(わ→あ)", value: "name_desc" },
     { label: "⇅ 古い曲順", value: "date_asc" },
     { label: "⇅ 新しい曲順", value: "date_desc" },
-    { label: "⇅ 時間が長い順", value: "time_desc" },
     { label: "⇅ 時間が短い順", value: "time_asc" },
+    { label: "⇅ 時間が長い順", value: "time_desc" },
   ];
 
   const parsePerformanceEntry = (entry) => {
@@ -566,14 +556,38 @@ export default function App() {
   };
 
   const hasTimeInput = startMin !== "" || endMin !== "";
+  const isTimeMode = searchMode === "時間";
 
   return (
     <div className="container">
       <h1>WEST. 楽曲リスト</h1>
 
-      <div className="controls">
+      <div
+        className="controls"
+        style={
+          isTimeMode
+            ? {
+                display: "flex",
+                flexDirection: "row",
+                flexWrap: "nowrap",
+                alignItems: "center",
+                gap: "0.45rem",
+                overflowX: "auto",
+                maxWidth: "100%",
+                WebkitOverflowScrolling: "touch",
+              }
+            : undefined
+        }
+      >
         {/* 検索対象選択 */}
-        <select value={searchMode} onChange={(e) => setSearchMode(e.target.value)}>
+        <select
+          className="search-mode-select"
+          value={searchMode}
+          onChange={(e) => setSearchMode(e.target.value)}
+          style={
+            isTimeMode ? { flex: "0 0 auto", minWidth: "max-content" } : undefined
+          }
+        >
           {searchModes.map((mode) => (
             <option key={mode} value={mode}>
               {mode}
@@ -649,11 +663,14 @@ export default function App() {
           </>
         ) : searchMode === "時間" ? (
           <div
+            className="time-search-range"
             style={{
               display: "inline-flex",
+              flexDirection: "row",
               alignItems: "center",
-              gap: "0.45rem",
-              flexWrap: "wrap",
+              gap: "0.3rem",
+              flexWrap: "nowrap",
+              flex: "0 0 auto",
             }}
           >
             <MinSecSelectGroup
@@ -665,7 +682,7 @@ export default function App() {
               minLimitSec={null}
               isEndPicker={false}
             />
-            <span>〜</span>
+            <span style={{ flex: "0 0 auto" }}>〜</span>
             <MinSecSelectGroup
               label="終了"
               minVal={endMin}
@@ -703,7 +720,14 @@ export default function App() {
         )}
 
         {/* ソート選択 */}
-        <select value={sortOption} onChange={(e) => setSortOption(e.target.value)}>
+        <select
+          className="sort-select"
+          value={sortOption}
+          onChange={(e) => setSortOption(e.target.value)}
+          style={
+            isTimeMode ? { flex: "0 0 auto", minWidth: "max-content" } : undefined
+          }
+        >
           {sortOptions.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
